@@ -431,22 +431,38 @@ public class FileService {
     public List<LogDTO> logs(String userId) {
         try (Connection connection = ConnectionFactory.open();
              PreparedStatement statement = connection.prepareStatement("""
-                     SELECT id, level, action, message, details_json, created_at
-                     FROM logs
-                     WHERE user_id = ? OR user_id IS NULL
-                     ORDER BY created_at DESC
-                     LIMIT 100
-                     """)) {
+                 SELECT
+                     l.id,
+                     l.level,
+                     l.action,
+                     l.message,
+                     l.details_json,
+                     l.created_at,
+                     f.original_name  AS file_name,
+                     f.size_bytes     AS file_size
+                 FROM logs l
+                 LEFT JOIN files f
+                     ON f.id::text = (
+                         l.details_json::json->>'uploadId'
+                     )
+                 WHERE l.user_id = ? OR l.user_id IS NULL
+                 ORDER BY l.created_at DESC
+                 LIMIT 100
+                 """)) {
             statement.setObject(1, UUID.fromString(userId));
             try (ResultSet resultSet = statement.executeQuery()) {
                 List<LogDTO> items = new ArrayList<>();
                 while (resultSet.next()) {
+                    String fileName = resultSet.getString("file_name");
+                    long sizeBytes = resultSet.getLong("file_size");
                     items.add(new LogDTO(
                             resultSet.getObject("id", UUID.class).toString(),
                             resultSet.getString("level"),
                             resultSet.getString("action"),
                             resultSet.getString("message"),
                             resultSet.getString("details_json"),
+                            fileName,
+                            resultSet.wasNull() ? null : sizeBytes,
                             resultSet.getTimestamp("created_at").toInstant().toString()
                     ));
                 }

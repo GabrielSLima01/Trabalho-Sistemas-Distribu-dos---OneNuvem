@@ -6,6 +6,8 @@ public record LogDTO(
         String action,
         String message,
         String detailsJson,
+        String fileName,
+        Long sizeBytes,
         String createdAt
 ) {
 }
