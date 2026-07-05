@@ -35,6 +35,8 @@ public class ClientHandler implements Runnable {
                 handleStoreChunk(packet, out);
             } else if (MessageType.READ_CHUNK.equals(packet.type())) {
                 handleReadChunk(packet, out);
+            } else if (MessageType.DELETE_CHUNK.equals(packet.type())) {
+                handleDeleteChunk(packet, out);
             } else {
                 PacketWriter.sendError(out, "Tipo de mensagem nao suportado");
             }
@@ -86,5 +88,13 @@ public class ClientHandler implements Runnable {
             NodeLogger.error("read_chunk", "Falha ao ler chunk fileId=" + fileId + " chunk=" + chunkIndex + " - " + e.getMessage());
             throw e;
         }
+    }
+
+    private void handleDeleteChunk(Packet packet, DataOutputStream out) throws Exception {
+        String fileId = packet.headers().get("fileId");
+        int chunkIndex = Integer.parseInt(packet.headers().get("chunkIndex"));
+        storageService.deleteChunk(fileId, chunkIndex);
+        NodeLogger.info("delete_chunk", "Chunk removido: fileId=" + fileId + " chunk=" + chunkIndex);
+        PacketWriter.sendSuccess(out, "Chunk removido");
     }
 }

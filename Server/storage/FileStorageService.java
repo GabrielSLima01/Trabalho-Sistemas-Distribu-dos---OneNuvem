@@ -32,6 +32,19 @@ public class FileStorageService {
         return Files.readAllBytes(chunkPath(fileId, chunkIndex));
     }
 
+    public void deleteChunk(String fileId, int chunkIndex) throws IOException {
+        Path path = chunkPath(fileId, chunkIndex);
+        Files.deleteIfExists(path);
+        Path parent = path.getParent();
+        if (parent != null) {
+            try {
+                Files.deleteIfExists(parent);
+            } catch (IOException ignored) {
+            }
+        }
+        NodeLogger.info("file_storage", "Chunk removido: fileId=" + fileId + " chunk=" + chunkIndex);
+    }
+
     private Path chunkPath(String fileId, int chunkIndex) {
         return Path.of(storagePath, fileId, chunkIndex + ".chk");
     }
