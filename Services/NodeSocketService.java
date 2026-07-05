@@ -36,6 +36,13 @@ public class NodeSocketService {
         return response.payload();
     }
 
+    public void deleteChunk(Node node, String fileId, int chunkIndex) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("fileId", fileId);
+        headers.put("chunkIndex", String.valueOf(chunkIndex));
+        sendExpectSuccess(node, MessageType.DELETE_CHUNK, headers, new byte[0]);
+    }
+
     public boolean ping(Node node) {
         try {
             Packet response = send(node, MessageType.HEALTH, new HashMap<>(), new byte[0]);

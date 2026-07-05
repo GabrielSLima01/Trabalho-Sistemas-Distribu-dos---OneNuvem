@@ -57,6 +57,11 @@ public class Middleware {
             if ("/api/auth/login".equals(request.path()) && "POST".equalsIgnoreCase(request.method())) {
                 return authController.login(request);
             }
+            if (request.path().matches("^/api/share/[^/]+/download$") && "GET".equalsIgnoreCase(request.method())) {
+                String token = request.path()
+                        .substring("/api/share/".length(), request.path().length() - "/download".length());
+                return fileController.sharedDownload(token);
+            }
 
             String userId = requireUserId(request);
 
@@ -85,10 +90,19 @@ public class Middleware {
                 String fileId = request.path().substring("/api/files/".length());
                 return fileController.fileDetails(userId, fileId);
             }
+            if (request.path().matches("^/api/files/[^/]+/share$") && "POST".equalsIgnoreCase(request.method())) {
+                String fileId = request.path()
+                        .substring("/api/files/".length(), request.path().length() - "/share".length());
+                return fileController.share(userId, fileId);
+            }
             if (request.path().matches("^/api/files/[^/]+/download$") && "GET".equalsIgnoreCase(request.method())) {
                 String fileId = request.path()
                         .substring("/api/files/".length(), request.path().length() - "/download".length());
                 return fileController.download(userId, fileId);
+            }
+            if (request.path().matches("^/api/files/[^/]+$") && "DELETE".equalsIgnoreCase(request.method())) {
+                String fileId = request.path().substring("/api/files/".length());
+                return fileController.delete(userId, fileId);
             }
 
             return HttpResponse.json(404, new ErrorResponse(false, "Rota nao encontrada"));

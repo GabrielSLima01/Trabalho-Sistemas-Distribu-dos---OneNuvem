@@ -10,6 +10,7 @@ import DTOs.FileActivityDTO;
 import DTOs.FileChunkDTO;
 import DTOs.FileItemDTO;
 import DTOs.LogDTO;
+import DTOs.ShareLinkDTO;
 import DTOs.UploadSessionDTO;
 import Middleware.Node;
 import Middleware.NodeManager;
@@ -270,12 +271,119 @@ public class FileService {
 
     public void downloadFileTo(String userId, String fileId, OutputStream output) {
         FileItemDTO file = getFile(userId, fileId);
+        writeFileTo(file, output);
+        logger.info("download", file.originalName(), "{\"fileId\":\"" + fileId + "\"}", userId);
+    }
+
+    public ShareLinkDTO createShareLink(String userId, String fileId) {
+        getFile(userId, fileId);
+        String token = newShareToken();
+
+        try (Connection connection = ConnectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     INSERT INTO file_shares (id, file_id, user_id, token)
+                     VALUES (?, ?, ?, ?)
+                     RETURNING created_at
+                     """)) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setObject(2, UUID.fromString(fileId));
+            statement.setObject(3, UUID.fromString(userId));
+            statement.setString(4, token);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException("Falha ao gerar link");
+                }
+                logger.info("share_link", "Link de compartilhamento gerado", "{\"fileId\":\"" + fileId + "\"}", userId);
+                return new ShareLinkDTO(
+                        token,
+                        "/api/share/" + token + "/download",
+                        resultSet.getTimestamp("created_at").toInstant().toString()
+                );
+            }
+        } catch (Exception exception) {
+            throw new IllegalStateException("Falha ao gerar link de compartilhamento", exception);
+        }
+    }
+
+    public FileItemDTO getSharedFile(String token) {
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("Link invalido");
+        }
+        try (Connection connection = ConnectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT f.id, f.original_name, f.mime_type, f.size_bytes, f.total_chunks,
+                            f.checksum, f.status, f.created_at, f.updated_at
+                     FROM file_shares s
+                     JOIN files f ON f.id = s.file_id
+                     WHERE s.token = ?
+                     """)) {
+            statement.setString(1, token);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalArgumentException("Link nao encontrado");
+                }
+                return toFileItem(resultSet);
+            }
+        } catch (IllegalArgumentException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("Falha ao carregar link", exception);
+        }
+    }
+
+    public void downloadSharedFileTo(String token, OutputStream output) {
+        FileItemDTO file = getSharedFile(token);
+        writeFileTo(file, output);
+        logger.info("shared_download", file.originalName(), "{\"fileId\":\"" + file.id() + "\"}", null);
+    }
+
+    public void deleteFile(String userId, String fileId) {
+        FileItemDTO file = getFile(userId, fileId);
         List<FileChunkDTO> chunks = getFileChunks(fileId);
+
+        for (FileChunkDTO chunk : chunks) {
+            deleteChunkBestEffort(fileId, chunk);
+        }
+
+        try (Connection connection = ConnectionFactory.open()) {
+            connection.setAutoCommit(false);
+
+            try (PreparedStatement deleteFile = connection.prepareStatement("""
+                    DELETE FROM files
+                    WHERE user_id = ? AND id = ?
+                    """)) {
+                deleteFile.setObject(1, UUID.fromString(userId));
+                deleteFile.setObject(2, UUID.fromString(fileId));
+                if (deleteFile.executeUpdate() == 0) {
+                    throw new IllegalArgumentException("Arquivo nao encontrado");
+                }
+            }
+
+            try (PreparedStatement deleteSession = connection.prepareStatement("""
+                    DELETE FROM upload_sessions
+                    WHERE user_id = ? AND id = ?
+                    """)) {
+                deleteSession.setObject(1, UUID.fromString(userId));
+                deleteSession.setObject(2, UUID.fromString(fileId));
+                deleteSession.executeUpdate();
+            }
+
+            connection.commit();
+            logger.info("delete_file", file.originalName(), "{\"fileId\":\"" + fileId + "\"}", userId);
+        } catch (IllegalArgumentException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("Falha ao excluir arquivo", exception);
+        }
+    }
+
+    private void writeFileTo(FileItemDTO file, OutputStream output) {
+        List<FileChunkDTO> chunks = getFileChunks(file.id());
 
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (FileChunkDTO chunk : chunks) {
-                byte[] bytes = downloadChunkResilient(fileId, chunk);
+                byte[] bytes = downloadChunkResilient(file.id(), chunk);
                 digest.update(bytes);
                 output.write(bytes);
             }
@@ -283,9 +391,8 @@ public class FileService {
             if (!downloadedChecksum.equals(file.checksum())) {
                 throw new IllegalStateException("Checksum do arquivo baixado nao confere");
             }
-            logger.info("download", file.originalName(), "{\"fileId\":\"" + fileId + "\"}", userId);
         } catch (Exception exception) {
-            logger.error("download_error", exception.getMessage(), "{\"fileId\":\"" + fileId + "\"}", userId);
+            logger.error("download_error", exception.getMessage(), "{\"fileId\":\"" + file.id() + "\"}", null);
             throw new IllegalStateException("Falha no download de " + file.originalName(), exception);
         }
     }
@@ -370,6 +477,20 @@ public class FileService {
         throw new IllegalStateException("Nenhuma replica disponivel para chunk " + chunk.chunkIndex());
     }
 
+    private void deleteChunkBestEffort(String fileId, FileChunkDTO chunk) {
+        for (String nodeName : List.of(chunk.primaryNode(), chunk.replicaNode())) {
+            Node node = nodeManager.findByName(nodeName);
+            if (node == null) {
+                continue;
+            }
+            try {
+                nodeSocketService.deleteChunk(node, fileId, chunk.chunkIndex());
+            } catch (Exception ignored) {
+                nodeManager.markAsFailed(node);
+            }
+        }
+    }
+
     private List<FileChunkDTO> listChunks(Connection connection, String fileId) throws Exception {
         try (PreparedStatement statement = connection.prepareStatement("""
                 SELECT chunk_index, checksum, size_bytes, primary_node, replica_node
@@ -429,6 +550,10 @@ public class FileService {
         } catch (Exception exception) {
             throw new IllegalStateException("Falha ao consolidar checksum", exception);
         }
+    }
+
+    private String newShareToken() {
+        return UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
     }
 
     private void validateQuota(String userId, long incomingBytes) {

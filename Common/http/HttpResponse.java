@@ -65,7 +65,7 @@ public class HttpResponse {
         headers.put("Connection", "close");
         headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        headers.put("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        headers.put("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
         return headers;
     }
 

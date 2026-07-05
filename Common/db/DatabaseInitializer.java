@@ -55,6 +55,16 @@ public final class DatabaseInitializer {
                     """);
 
             statement.execute("""
+                    CREATE TABLE IF NOT EXISTS file_shares (
+                        id UUID PRIMARY KEY,
+                        file_id UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        token VARCHAR(96) NOT NULL UNIQUE,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    """);
+
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS file_chunks (
                         id UUID PRIMARY KEY,
                         file_id UUID NOT NULL REFERENCES upload_sessions(id) ON DELETE CASCADE,
