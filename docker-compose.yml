@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: projeto_sd
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d projeto_sd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  storage-node-1:
+    build: .
+    command: ["Server.serverbase.Server"]
+    environment:
+      SERVER_NAME: node-1
+      SERVER_PORT: "9101"
+      STORAGE_PATH: /data
+      WORKER_THREADS: "10"
+    ports:
+      - "9101:9101"
+    volumes:
+      - storage-node-1-data:/data
+
+  storage-node-2:
+    build: .
+    command: ["Server.serverbase.Server"]
+    environment:
+      SERVER_NAME: node-2
+      SERVER_PORT: "9102"
+      STORAGE_PATH: /data
+      WORKER_THREADS: "10"
+    ports:
+      - "9102:9102"
+    volumes:
+      - storage-node-2-data:/data
+
+  storage-node-3:
+    build: .
+    command: ["Server.serverbase.Server"]
+    environment:
+      SERVER_NAME: node-3
+      SERVER_PORT: "9103"
+      STORAGE_PATH: /data
+      WORKER_THREADS: "10"
+    ports:
+      - "9103:9103"
+    volumes:
+      - storage-node-3-data:/data
+
+  backend:
+    build: .
+    command: ["Middleware.MiddlewareServer"]
+    environment:
+      APP_MODE: gateway
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "8083"
+      JWT_SECRET: local-docker-secret-change-me
+      JWT_ISSUER: projeto-sd
+      DATABASE_URL: jdbc:postgresql://postgres:5432/projeto_sd
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      UPLOAD_CHUNK_SIZE: "524288"
+      MAX_UPLOAD_BYTES: "1073741824"
+      NODE_REPLICA_COUNT: "2"
+      NODES: node-1:storage-node-1:9101:/data;node-2:storage-node-2:9102:/data;node-3:storage-node-3:9103:/data
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage-node-1:
+        condition: service_started
+      storage-node-2:
+        condition: service_started
+      storage-node-3:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  storage-node-1-data:
+  storage-node-2-data:
+  storage-node-3-data:

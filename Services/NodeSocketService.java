@@ -8,11 +8,14 @@ import Server.protocol.PacketReader;
 import Server.protocol.PacketWriter;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.HashMap;
 import java.util.Map;
 
 public class NodeSocketService {
+
+    private static final int SOCKET_TIMEOUT_MS = 3_000;
 
     public void storeChunk(Node node, String fileId, int chunkIndex, String checksum, byte[] bytes) {
         Map<String, String> headers = new HashMap<>();
@@ -50,11 +53,15 @@ public class NodeSocketService {
     }
 
     private Packet send(Node node, String type, Map<String, String> headers, byte[] payload) {
-        try (Socket socket = new Socket(node.host(), node.port());
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(node.host(), node.port()), SOCKET_TIMEOUT_MS);
+            socket.setSoTimeout(SOCKET_TIMEOUT_MS);
+            try (
              DataOutputStream output = new DataOutputStream(socket.getOutputStream());
              DataInputStream input = new DataInputStream(socket.getInputStream())) {
-            PacketWriter.writePacket(output, type, headers, payload);
-            return PacketReader.readPacket(input);
+                PacketWriter.writePacket(output, type, headers, payload);
+                return PacketReader.readPacket(input);
+            }
         } catch (Exception exception) {
             throw new IllegalStateException("Falha ao comunicar com no " + node.name(), exception);
         }

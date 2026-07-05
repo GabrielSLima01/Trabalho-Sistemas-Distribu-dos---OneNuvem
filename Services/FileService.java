@@ -13,13 +13,15 @@ import DTOs.LogDTO;
 import DTOs.UploadSessionDTO;
 import Middleware.Node;
 import Middleware.NodeManager;
-import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,8 +38,15 @@ public class FileService {
     }
 
     public UploadSessionDTO createUploadSession(String userId, String fileName, String mimeType, long sizeBytes, int totalChunks) {
+        if (fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("Nome do arquivo invalido");
+        }
         if (sizeBytes <= 0 || sizeBytes > AppConfig.maxUploadBytes()) {
             throw new IllegalArgumentException("Arquivo fora do limite permitido");
+        }
+        int expectedChunks = (int) Math.ceil(sizeBytes / (double) AppConfig.uploadChunkSize());
+        if (totalChunks != expectedChunks) {
+            throw new IllegalArgumentException("Quantidade de chunks invalida");
         }
         validateQuota(userId, sizeBytes);
 
@@ -64,6 +73,34 @@ public class FileService {
 
         logger.info("upload_init", "Upload iniciado", "{\"fileName\":\"" + fileName + "\"}", userId);
         return new UploadSessionDTO(uploadId, fileName, "QUEUED", totalChunks, 0, AppConfig.uploadChunkSize(), sizeBytes);
+    }
+
+    public void validateUploadChunk(String userId, String uploadId, int chunkIndex, int totalChunks) {
+        if (uploadId == null || uploadId.isBlank()) {
+            throw new IllegalArgumentException("Upload invalido");
+        }
+        try (Connection connection = ConnectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT total_chunks
+                     FROM upload_sessions
+                     WHERE id = ? AND user_id = ?
+                     """)) {
+            statement.setObject(1, UUID.fromString(uploadId));
+            statement.setObject(2, UUID.fromString(userId));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalArgumentException("Upload nao encontrado");
+                }
+                int expectedChunks = resultSet.getInt("total_chunks");
+                if (totalChunks != expectedChunks || chunkIndex < 0 || chunkIndex >= expectedChunks) {
+                    throw new IllegalArgumentException("Chunk invalido");
+                }
+            }
+        } catch (IllegalArgumentException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("Falha ao validar chunk", exception);
+        }
     }
 
     public UploadQueueService.UploadChunkTaskResult recordUploadedChunk(
@@ -172,7 +209,7 @@ public class FileService {
                 updateSession.setObject(3, UUID.fromString(uploadId));
                 updateSession.executeUpdate();
             }
-            logger.info("upload_complete", "Upload concluido", "{\"uploadId\":\"" + uploadId + "\"}", userId);
+            logger.info("upload_complete", session.originalName(), "{\"uploadId\":\"" + uploadId + "\"}", userId);
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -231,17 +268,22 @@ public class FileService {
         }
     }
 
-    public byte[] downloadFile(String userId, String fileId) {
+    public void downloadFileTo(String userId, String fileId, OutputStream output) {
         FileItemDTO file = getFile(userId, fileId);
         List<FileChunkDTO> chunks = getFileChunks(fileId);
 
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (FileChunkDTO chunk : chunks) {
                 byte[] bytes = downloadChunkResilient(fileId, chunk);
+                digest.update(bytes);
                 output.write(bytes);
             }
-            logger.info("download", "Download concluido", "{\"fileId\":\"" + fileId + "\"}", userId);
-            return output.toByteArray();
+            String downloadedChecksum = HexFormat.of().formatHex(digest.digest());
+            if (!downloadedChecksum.equals(file.checksum())) {
+                throw new IllegalStateException("Checksum do arquivo baixado nao confere");
+            }
+            logger.info("download", file.originalName(), "{\"fileId\":\"" + fileId + "\"}", userId);
         } catch (Exception exception) {
             logger.error("download_error", exception.getMessage(), "{\"fileId\":\"" + fileId + "\"}", userId);
             throw new IllegalStateException("Falha no download de " + file.originalName(), exception);
@@ -378,11 +420,12 @@ public class FileService {
 
     private String calculateFileChecksum(String fileId) {
         List<FileChunkDTO> chunks = getFileChunks(fileId);
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (FileChunkDTO chunk : chunks) {
-                output.write(downloadChunkResilient(fileId, chunk));
+                digest.update(downloadChunkResilient(fileId, chunk));
             }
-            return ChecksumUtil.sha256(output.toByteArray());
+            return HexFormat.of().formatHex(digest.digest());
         } catch (Exception exception) {
             throw new IllegalStateException("Falha ao consolidar checksum", exception);
         }

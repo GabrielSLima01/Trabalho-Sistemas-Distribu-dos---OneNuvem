@@ -45,8 +45,7 @@ public class MiddlewareServer {
              OutputStream output = socket.getOutputStream()) {
             HttpRequest request = HttpParser.parse(input);
             HttpResponse response = middleware.handle(request);
-            output.write(response.toBytes());
-            output.flush();
+            response.writeTo(output);
         } catch (Exception exception) {
             try (Socket socket = clientSocket; OutputStream output = socket.getOutputStream()) {
                 output.write(HttpResponse.text(500, "Erro interno").toBytes());

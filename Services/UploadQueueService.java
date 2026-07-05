@@ -32,10 +32,20 @@ public class UploadQueueService {
     }
 
     public UploadChunkTaskResult enqueueChunk(String userId, String uploadId, int chunkIndex, int totalChunks, String base64Data) {
+        fileService.validateUploadChunk(userId, uploadId, chunkIndex, totalChunks);
+        if (base64Data == null || base64Data.isBlank()) {
+            throw new IllegalArgumentException("Conteudo do chunk ausente");
+        }
+        final byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(base64Data);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Conteudo do chunk invalido");
+        }
+
         CompletableFuture<UploadChunkTaskResult> future = new CompletableFuture<>();
         Runnable task = () -> {
             try {
-                byte[] bytes = Base64.getDecoder().decode(base64Data);
                 String checksum = ChecksumUtil.sha256(bytes);
                 List<Node> nodes = nodeManager.pickNodes(Math.max(2, AppConfig.replicaCount()));
                 if (nodes.size() < 2) {

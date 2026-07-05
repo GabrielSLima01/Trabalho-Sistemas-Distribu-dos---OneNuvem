@@ -1,0 +1,12 @@
+.git
+.gitignore
+.runlogs
+.env
+*.class
+*.jar
+*.log
+target
+node_modules
+.idea
+.vscode
+storage

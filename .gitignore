@@ -3,6 +3,7 @@
 *.log
 .DS_Store
 target/
+node_modules/
 .idea/
 .vscode/
 *.swp

@@ -57,7 +57,7 @@ public final class DatabaseInitializer {
             statement.execute("""
                     CREATE TABLE IF NOT EXISTS file_chunks (
                         id UUID PRIMARY KEY,
-                        file_id UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                        file_id UUID NOT NULL REFERENCES upload_sessions(id) ON DELETE CASCADE,
                         chunk_index INTEGER NOT NULL,
                         checksum VARCHAR(128) NOT NULL,
                         size_bytes BIGINT NOT NULL,
@@ -66,6 +66,17 @@ public final class DatabaseInitializer {
                         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE(file_id, chunk_index)
                     );
+                    """);
+
+            statement.execute("""
+                    ALTER TABLE file_chunks
+                    DROP CONSTRAINT IF EXISTS file_chunks_file_id_fkey;
+                    """);
+
+            statement.execute("""
+                    ALTER TABLE file_chunks
+                    ADD CONSTRAINT file_chunks_file_id_fkey
+                    FOREIGN KEY (file_id) REFERENCES upload_sessions(id) ON DELETE CASCADE;
                     """);
 
             statement.execute("""

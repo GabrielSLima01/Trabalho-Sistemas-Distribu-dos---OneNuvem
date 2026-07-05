@@ -79,7 +79,12 @@ public class FileController {
 
     public HttpResponse download(String userId, String fileId) {
         FileItemDTO file = fileService.getFile(userId, fileId);
-        byte[] bytes = fileService.downloadFile(userId, fileId);
-        return HttpResponse.binary(200, bytes, file.mimeType(), file.originalName());
+        return HttpResponse.binaryStream(
+                200,
+                file.sizeBytes(),
+                file.mimeType(),
+                file.originalName(),
+                output -> fileService.downloadFileTo(userId, fileId, output)
+        );
     }
 }

@@ -18,7 +18,7 @@ public final class AppConfig {
     }
 
     public static int gatewayPort() {
-        return Integer.parseInt(EnvLoader.getOrDefault("GATEWAY_PORT", "8080"));
+        return Integer.parseInt(EnvLoader.getOrDefault("GATEWAY_PORT", "8083"));
     }
 
     public static String jwtSecret() {

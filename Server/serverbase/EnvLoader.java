@@ -41,16 +41,17 @@ public class EnvLoader {
     }
 
     public static String get(String key){
-
-        return variables.get(key);
+        String environmentValue = System.getenv(key);
+        return environmentValue != null ? environmentValue : variables.get(key);
     }
 
     public static String getOrDefault(String key, String defaultValue) {
-        return variables.getOrDefault(key, defaultValue);
+        String value = get(key);
+        return value != null ? value : defaultValue;
     }
 
     public static String getRequired(String key) {
-        String value = variables.get(key);
+        String value = get(key);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("Variavel obrigatoria ausente: " + key);
         }
