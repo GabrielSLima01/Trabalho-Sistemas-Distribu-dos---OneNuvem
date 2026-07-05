@@ -51,6 +51,10 @@ public class Middleware {
                 return HttpResponse.text(204, "");
             }
 
+            if ("/api/health".equals(request.path()) && "GET".equalsIgnoreCase(request.method())) {
+                return HttpResponse.text(200, "ok");
+            }
+
             if ("/api/auth/register".equals(request.path()) && "POST".equalsIgnoreCase(request.method())) {
                 return authController.register(request);
             }
