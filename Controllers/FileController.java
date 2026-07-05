@@ -4,6 +4,7 @@ import Common.http.HttpRequest;
 import Common.http.HttpResponse;
 import Common.http.JsonUtil;
 import DTOs.FileItemDTO;
+import DTOs.ShareLinkDTO;
 import DTOs.UploadSessionDTO;
 import Requests.UploadChunkRequest;
 import Requests.UploadCompleteRequest;
@@ -85,6 +86,27 @@ public class FileController {
                 file.mimeType(),
                 file.originalName(),
                 output -> fileService.downloadFileTo(userId, fileId, output)
+        );
+    }
+
+    public HttpResponse share(String userId, String fileId) {
+        ShareLinkDTO link = fileService.createShareLink(userId, fileId);
+        return HttpResponse.json(201, new ApiResponse<>(true, link, "Link de compartilhamento gerado"));
+    }
+
+    public HttpResponse delete(String userId, String fileId) {
+        fileService.deleteFile(userId, fileId);
+        return HttpResponse.json(200, new ApiResponse<>(true, null, "Arquivo excluido"));
+    }
+
+    public HttpResponse sharedDownload(String token) {
+        FileItemDTO file = fileService.getSharedFile(token);
+        return HttpResponse.binaryStream(
+                200,
+                file.sizeBytes(),
+                file.mimeType(),
+                file.originalName(),
+                output -> fileService.downloadSharedFileTo(token, output)
         );
     }
 }
