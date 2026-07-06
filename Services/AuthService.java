@@ -23,12 +23,12 @@ public class AuthService {
 
     public AuthDTO login(LoginRequest request) {
         if (request == null || request.email() == null || request.password() == null) {
-            throw new IllegalArgumentException("Credenciais invalidas");
+            throw new IllegalArgumentException("Credenciais inválidas");
         }
 
         UserService.UserRecord user = userService.findByEmail(request.email());
         if (!passwordService.matches(request.password(), user.passwordHash())) {
-            throw new IllegalArgumentException("Credenciais invalidas");
+            throw new IllegalArgumentException("Credenciais inválidas");
         }
 
         UserDTO dto = new UserDTO(
