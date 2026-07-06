@@ -72,6 +72,9 @@ public class Middleware {
             if ("/api/profile".equals(request.path()) && "GET".equalsIgnoreCase(request.method())) {
                 return profileController.profile(userId);
             }
+            if ("/api/profile".equals(request.path()) && "PUT".equalsIgnoreCase(request.method())) {
+                return profileController.updateProfile(request, userId);
+            }
             if ("/api/dashboard".equals(request.path()) && "GET".equalsIgnoreCase(request.method())) {
                 return dashboardController.dashboard(userId);
             }
