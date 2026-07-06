@@ -7,6 +7,7 @@ import Server.protocol.PacketWriter;
 import Server.storage.FileStorageService;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.IOException;
 import java.net.Socket;
 import Common.util.ChecksumUtil;
 import Server.serverbase.NodeLogger;
@@ -42,7 +43,7 @@ public class ClientHandler implements Runnable {
             }
 
         } catch (Exception e) {
-            NodeLogger.error("client_handler","Erro ao processar a conexão: " + e.getMessage());
+            NodeLogger.error("client_handler"," Erro ao processar a conexão:" + e.getMessage());
         }
     }
 
@@ -84,9 +85,10 @@ public class ClientHandler implements Runnable {
             byte[] data = storageService.readChunk(fileId, chunkIndex);
             NodeLogger.info("read_chunk", "Chunk lido: fileId=" + fileId + " chunk=" + chunkIndex);
             PacketWriter.sendFile(out, data);
-        } catch (Exception e) {
+        } catch (IOException e) {
+            // chunk corrompido ou ausente — informa o Middleware para acionar a réplica
             NodeLogger.error("read_chunk", "Falha ao ler chunk fileId=" + fileId + " chunk=" + chunkIndex + " - " + e.getMessage());
-            throw e;
+            PacketWriter.sendError(out, "Chunk indisponivel: " + e.getMessage());
         }
     }
 

@@ -55,16 +55,66 @@ public class UploadQueueService {
                 Node primary = nodes.getFirst();
                 Node replica = nodes.get(1);
                 nodeSocketService.storeChunk(primary, uploadId, chunkIndex, checksum, bytes);
-                nodeSocketService.storeChunk(replica, uploadId, chunkIndex, checksum, bytes);
+
+//réplica com retry, e se esgotar, faz rollback no primário
+                boolean replicaOk = false;
+                Exception replicaException = null;
+                for (int attempt = 1; attempt <= 3; attempt++) {
+                    try {
+                        nodeSocketService.storeChunk(replica, uploadId, chunkIndex, checksum, bytes);
+                        replicaOk = true;
+                        break;
+                    } catch (Exception exception) {
+                        replicaException = exception;
+                        logger.error(
+                                "upload_chunk_replica_retry",
+                                "Tentativa " + attempt + " falhou para replica " + replica.name()
+                                        + " | fileId=" + uploadId + " chunk=" + chunkIndex,
+                                "{\"uploadId\":\"" + uploadId + "\",\"chunkIndex\":" + chunkIndex
+                                        + ",\"attempt\":" + attempt + "}",
+                                userId
+                        );
+                        if (attempt < 3) {
+                            try {
+                                Thread.sleep(200L * attempt); // backoff simples
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!replicaOk) {
+                    // rollback no primário
+                    try {
+                        nodeSocketService.deleteChunk(primary, uploadId, chunkIndex);
+                        logger.error(
+                                "upload_chunk_rollback",
+                                "Rollback executado no primario " + primary.name()
+                                        + " | fileId=" + uploadId + " chunk=" + chunkIndex,
+                                "{\"uploadId\":\"" + uploadId + "\",\"chunkIndex\":" + chunkIndex + "}",
+                                userId
+                        );
+                    } catch (Exception rollbackException) {
+                        logger.error(
+                                "upload_chunk_rollback_failed",
+                                "Rollback falhou no primario " + primary.name()
+                                        + " | fileId=" + uploadId + " chunk=" + chunkIndex
+                                        + " | " + rollbackException.getMessage(),
+                                "{\"uploadId\":\"" + uploadId + "\",\"chunkIndex\":" + chunkIndex + "}",
+                                userId
+                        );
+                    }
+                    throw new IllegalStateException(
+                            "Replica indisponivel apos 3 tentativas: " + replica.name(),
+                            replicaException
+                    );
+                }
+
                 UploadChunkTaskResult result = fileService.recordUploadedChunk(
-                        userId,
-                        uploadId,
-                        chunkIndex,
-                        totalChunks,
-                        checksum,
-                        bytes.length,
-                        primary.name(),
-                        replica.name()
+                        userId, uploadId, chunkIndex, totalChunks,
+                        checksum, bytes.length, primary.name(), replica.name()
                 );
                 logger.info(
                         "upload_chunk",
