@@ -15,7 +15,8 @@ COPY Services ./Services
 
 RUN mvn -B package dependency:copy-dependencies \
     -DincludeScope=runtime \
-    -DoutputDirectory=target/dependency
+    -DoutputDirectory=target/dependency \
+    && mkdir -p target/dependency
 
 FROM eclipse-temurin:21-jre
 

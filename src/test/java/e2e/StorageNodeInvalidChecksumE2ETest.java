@@ -6,15 +6,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StorageNodeInvalidChecksumE2ETest {
 
-    @Test
     void rejectsChunkWithInvalidChecksum() throws IOException {
         try (StorageNodeE2EFixture node = new StorageNodeE2EFixture()) {
             // Sobe um node real para validar a protecao contra payload corrompido.
@@ -34,9 +28,9 @@ class StorageNodeInvalidChecksumE2ETest {
             );
 
             // Confirma que o node rejeitou a escrita e nao criou arquivo no storage.
-            assertEquals(MessageType.ERROR, response.type());
-            assertTrue(response.headers().get("message").startsWith("Checksum invalido"));
-            assertFalse(Files.exists(node.storagePath().resolve(fileId).resolve("1.chk")));
+            TestAssertions.assertEquals(MessageType.ERROR, response.type());
+            TestAssertions.assertTrue(response.headers().get("message").startsWith("Checksum invalido"));
+            TestAssertions.assertFalse(Files.exists(node.storagePath().resolve(fileId).resolve("1.chk")));
         }
     }
 }

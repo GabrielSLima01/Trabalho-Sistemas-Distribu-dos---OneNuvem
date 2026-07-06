@@ -16,7 +16,6 @@ import Services.FileService;
 import Services.NodeSocketService;
 import Services.UploadQueueService;
 import Services.UserService;
-import com.auth0.jwt.interfaces.DecodedJWT;
 
 public class Middleware {
 
@@ -128,7 +127,6 @@ public class Middleware {
             throw new SecurityException("Token ausente");
         }
         String token = header.substring("Bearer ".length());
-        DecodedJWT decoded = jwtService.verify(token);
-        return decoded.getSubject();
+        return jwtService.verify(token);
     }
 }
