@@ -7,16 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StorageNodeChunkLifecycleE2ETest {
 
-    @Test
     void storesReadsAndDeletesChunk() throws IOException {
         try (StorageNodeE2EFixture node = new StorageNodeE2EFixture()) {
             // Sobe um node real com storage temporario para validar o ciclo completo do chunk.
@@ -35,9 +28,9 @@ class StorageNodeChunkLifecycleE2ETest {
                     ),
                     payload
             );
-            assertEquals(MessageType.SUCCESS, storeResponse.type());
-            assertEquals("Chunk salvo", storeResponse.headers().get("message"));
-            assertTrue(Files.exists(node.storagePath().resolve(fileId).resolve(chunkIndex + ".chk")));
+            TestAssertions.assertEquals(MessageType.SUCCESS, storeResponse.type());
+            TestAssertions.assertEquals("Chunk salvo", storeResponse.headers().get("message"));
+            TestAssertions.assertTrue(Files.exists(node.storagePath().resolve(fileId).resolve(chunkIndex + ".chk")));
 
             // Envia READ_CHUNK e garante que o conteudo retornado e igual ao payload salvo.
             Packet readResponse = node.request(
@@ -45,8 +38,8 @@ class StorageNodeChunkLifecycleE2ETest {
                     Map.of("fileId", fileId, "chunkIndex", String.valueOf(chunkIndex)),
                     new byte[0]
             );
-            assertEquals(MessageType.FILE_DATA, readResponse.type());
-            assertArrayEquals(payload, readResponse.payload());
+            TestAssertions.assertEquals(MessageType.FILE_DATA, readResponse.type());
+            TestAssertions.assertArrayEquals(payload, readResponse.payload());
 
             // Envia DELETE_CHUNK e confirma que o arquivo deixou de existir no storage.
             Packet deleteResponse = node.request(
@@ -54,8 +47,8 @@ class StorageNodeChunkLifecycleE2ETest {
                     Map.of("fileId", fileId, "chunkIndex", String.valueOf(chunkIndex)),
                     new byte[0]
             );
-            assertEquals(MessageType.SUCCESS, deleteResponse.type());
-            assertFalse(Files.exists(node.storagePath().resolve(fileId).resolve(chunkIndex + ".chk")));
+            TestAssertions.assertEquals(MessageType.SUCCESS, deleteResponse.type());
+            TestAssertions.assertFalse(Files.exists(node.storagePath().resolve(fileId).resolve(chunkIndex + ".chk")));
         }
     }
 }
