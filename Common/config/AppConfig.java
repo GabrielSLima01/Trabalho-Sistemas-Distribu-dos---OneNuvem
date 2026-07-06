@@ -41,6 +41,18 @@ public final class AppConfig {
         return Integer.parseInt(EnvLoader.getOrDefault("NODE_REPLICA_COUNT", "2"));
     }
 
+    public static String dnsHost() {
+        return EnvLoader.getOrDefault("DNS_HOST", "");
+    }
+
+    public static int dnsPort() {
+        return Integer.parseInt(EnvLoader.getOrDefault("DNS_PORT", "5050"));
+    }
+
+    public static boolean dnsEnabled() {
+        return !dnsHost().isBlank();
+    }
+
     public static int workerThreads() {
         return Math.max(8, Runtime.getRuntime().availableProcessors() * 2);
     }

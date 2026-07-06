@@ -6,6 +6,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import Server.serverbase.EnvLoader;
 
 public class DnsServer {
     private static final int DEFAULT_PORT = 5050;
@@ -15,6 +16,7 @@ public class DnsServer {
     public DnsServer(int port) {
         this.port = port;
         this.registros = new ConcurrentHashMap<String, RegistroDns>();
+        carregarRegistrosIniciais();
     }
 
     public void iniciar() {
@@ -42,6 +44,25 @@ public class DnsServer {
         }
 
         new DnsServer(port).iniciar();
+    }
+
+    private void carregarRegistrosIniciais() {
+        String entries = EnvLoader.get("DNS_ENTRIES");
+        if (entries == null || entries.isBlank()) {
+            return;
+        }
+
+        for (String rawEntry : entries.split(";")) {
+            String[] parts = rawEntry.trim().split(":");
+            if (parts.length != 3) {
+                continue;
+            }
+
+            try {
+                registros.put(parts[0], new RegistroDns(parts[1], Integer.parseInt(parts[2])));
+            } catch (NumberFormatException ignored) {
+            }
+        }
     }
 
     private static class ClienteHandler implements Runnable {

@@ -1,4 +1,12 @@
 services:
+  dns:
+    build: .
+    command: ["DnsServer"]
+    environment:
+      DNS_ENTRIES: node-1:storage-node-1:9101;node-2:storage-node-2:9102;node-3:storage-node-3:9103
+    ports:
+      - "5050:5050"
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -67,10 +75,14 @@ services:
       UPLOAD_CHUNK_SIZE: "524288"
       MAX_UPLOAD_BYTES: "1073741824"
       NODE_REPLICA_COUNT: "2"
-      NODES: node-1:storage-node-1:9101:/data;node-2:storage-node-2:9102:/data;node-3:storage-node-3:9103:/data
+      DNS_HOST: dns
+      DNS_PORT: "5050"
+      NODES: node-1:/data;node-2:/data;node-3:/data
     ports:
       - "8083:8083"
     depends_on:
+      dns:
+        condition: service_started
       postgres:
         condition: service_healthy
       storage-node-1:

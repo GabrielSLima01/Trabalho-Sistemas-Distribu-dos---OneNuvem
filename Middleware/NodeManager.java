@@ -1,6 +1,7 @@
 package Middleware;
 
 import Common.config.AppConfig;
+import Common.dns.DnsResolverClient;
 import Services.NodeSocketService;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,12 +19,22 @@ public class NodeManager {
 
     public synchronized void loadNodes() {
         nodes.clear();
+        DnsResolverClient dns = AppConfig.dnsEnabled()
+                ? new DnsResolverClient(AppConfig.dnsHost(), AppConfig.dnsPort())
+                : null;
+
         for (String rawNode : AppConfig.rawNodes()) {
             String[] parts = rawNode.split(":");
-            if (parts.length < 4) {
+            if (parts.length >= 4) {
+                nodes.add(new Node(parts[0], parts[1], Integer.parseInt(parts[2]), parts[3], true, 0));
                 continue;
             }
-            nodes.add(new Node(parts[0], parts[1], Integer.parseInt(parts[2]), parts[3], true, 0));
+
+            if (parts.length >= 2 && dns != null) {
+                DnsResolverClient.ResolvedNode resolved = dns.lookup(parts[0]);
+                nodes.add(new Node(parts[0], resolved.host(), resolved.port(), parts[1], true, 0));
+                continue;
+            }
         }
     }
 
