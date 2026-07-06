@@ -17,10 +17,12 @@ class StorageNodeInvalidChecksumE2ETest {
     @Test
     void rejectsChunkWithInvalidChecksum() throws IOException {
         try (StorageNodeE2EFixture node = new StorageNodeE2EFixture()) {
+            // Sobe um node real para validar a protecao contra payload corrompido.
             node.start();
             String fileId = "file-invalid-checksum";
             byte[] payload = "payload real".getBytes(StandardCharsets.UTF_8);
 
+            // Envia STORE_CHUNK com checksum incorreto para simular chunk alterado ou corrompido.
             Packet response = node.request(
                     MessageType.STORE_CHUNK,
                     Map.of(
@@ -31,6 +33,7 @@ class StorageNodeInvalidChecksumE2ETest {
                     payload
             );
 
+            // Confirma que o node rejeitou a escrita e nao criou arquivo no storage.
             assertEquals(MessageType.ERROR, response.type());
             assertTrue(response.headers().get("message").startsWith("Checksum invalido"));
             assertFalse(Files.exists(node.storagePath().resolve(fileId).resolve("1.chk")));
