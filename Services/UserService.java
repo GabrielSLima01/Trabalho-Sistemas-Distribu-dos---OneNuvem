@@ -133,7 +133,7 @@ public class UserService {
             statement.setString(1, email.trim().toLowerCase());
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
-                    throw new IllegalArgumentException("Credenciais invalidas");
+                    throw new IllegalArgumentException("Credenciais inválidas");
                 }
                 return new UserRecord(
                         resultSet.getObject("id", UUID.class).toString(),
